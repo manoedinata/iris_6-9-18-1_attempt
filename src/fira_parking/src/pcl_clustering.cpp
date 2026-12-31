@@ -26,6 +26,8 @@ using visualization_msgs::msg::MarkerArray;
 
 const double default_merge_distances[2] = {0.1, 0.005};
 const double default_split_distances[2] = {0.0, 0.05};
+const double default_roi_lateral_distance = 1.5;
+const double default_roi_longitudinal_distance = 0.0;
 
 class PclClustering : public rclcpp::Node
 {
@@ -67,6 +69,15 @@ public:
       declare_distance(
         side + "_split_distance", "A cluster with a wider gap (metres) is cut; 0 turns it off", default_split_distances[idx]);
     }
+
+    declare_distance(
+      "roi_longitudinal_distance",
+      "Max forward/backward distance (|x|, metres) to keep from scan; 0 turns it off",
+      default_roi_longitudinal_distance, 20.0);
+    declare_distance(
+      "roi_lateral_distance",
+      "Max left/right distance (|y|, metres) to keep from scan; 0 turns it off",
+      default_roi_lateral_distance, 20.0);
 
     rcl_interfaces::msg::ParameterDescriptor odom_desc;
     odom_desc.description = "Fixed frame used to track cluster IDs across scans";
@@ -164,9 +175,11 @@ private:
 
   void on_scan(const LaserScan & scan)
   {
-    const auto points = scan_to_points(
-      scan.ranges, scan.angle_min, scan.angle_increment, scan.range_min, scan.range_max);
     // Read every scan, so changes apply immediately.
+    const auto points = scan_to_points(
+      scan.ranges, scan.angle_min, scan.angle_increment, scan.range_min, scan.range_max,
+      get_parameter("roi_longitudinal_distance").as_double(),
+      get_parameter("roi_lateral_distance").as_double());
     auto labels = cluster_points(
       points,
       static_cast<int>(get_parameter("min_points").as_int()),

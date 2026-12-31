@@ -11,6 +11,21 @@ TEST(Clustering, DropsInvalidRanges)
   EXPECT_EQ(scan_to_points({1.0F, inf, nan, 0.01F, 99.0F}, 0.0, 0.1, 0.1, 10.0).size(), 1U);
 }
 
+TEST(Clustering, CropsByLongitudinalAndLateralDistance)
+{
+  const double half_pi = 1.5707963267948966;
+  // Angles: 0 (+x=3), pi/2 (+y=2), pi (-x=3), 3*pi/2 (-y=2)
+  const std::vector<float> ranges{3.0F, 2.0F, 3.0F, 2.0F};
+  // Longitudinal limit 2.5 drops +/-x=3, keeps +/-y=2.
+  EXPECT_EQ(scan_to_points(ranges, 0.0, half_pi, 0.1, 10.0, 2.5, 0.0).size(), 2U);
+  // Lateral limit 1.5 drops +/-y=2, keeps +/-x=3.
+  EXPECT_EQ(scan_to_points(ranges, 0.0, half_pi, 0.1, 10.0, 0.0, 1.5).size(), 2U);
+  // Both limits generous keeps all 4.
+  EXPECT_EQ(scan_to_points(ranges, 0.0, half_pi, 0.1, 10.0, 3.5, 2.5).size(), 4U);
+  // Both limits 0 disables cropping and keeps all 4.
+  EXPECT_EQ(scan_to_points(ranges, 0.0, half_pi, 0.1, 10.0, 0.0, 0.0).size(), 4U);
+}
+
 TEST(Clustering, SeparatesTwoGroups)
 {
   std::vector<std::vector<double>> points;

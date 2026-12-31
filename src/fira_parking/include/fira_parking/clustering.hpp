@@ -12,9 +12,11 @@
 #include "Hdbscan/hdbscan.hpp"
 
 // Ranges outside [range_min, range_max], including inf and NaN, are dropped.
+// max_longitudinal (|x|) and max_lateral (|y|) further crop points when > 0.
 inline std::vector<std::vector<double>> scan_to_points(
   const std::vector<float> & ranges, double angle_min, double angle_increment,
-  double range_min, double range_max)
+  double range_min, double range_max,
+  double max_longitudinal = 0.0, double max_lateral = 0.0)
 {
   std::vector<std::vector<double>> points;
   for (size_t i = 0; i < ranges.size(); ++i) {
@@ -23,7 +25,14 @@ inline std::vector<std::vector<double>> scan_to_points(
       continue;
     }
     const double a = angle_min + i * angle_increment;
-    points.push_back({r * std::cos(a), r * std::sin(a)});
+    const double x = r * std::cos(a);
+    const double y = r * std::sin(a);
+    if ((max_longitudinal > 0.0 && std::abs(x) > max_longitudinal) ||
+      (max_lateral > 0.0 && std::abs(y) > max_lateral))
+    {
+      continue;
+    }
+    points.push_back({x, y});
   }
   return points;
 }
