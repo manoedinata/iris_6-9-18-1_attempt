@@ -30,6 +30,12 @@ ament_target_dependencies(
   visualization_msgs)
 install(TARGETS pcl_clustering DESTINATION lib/${PROJECT_NAME})
 
+add_executable(parking_spot_detection src/parking_spot_detection.cpp)
+target_include_directories(parking_spot_detection PRIVATE include)
+ament_target_dependencies(
+  parking_spot_detection geometry_msgs rclcpp sensor_msgs visualization_msgs)
+install(TARGETS parking_spot_detection DESTINATION lib/${PROJECT_NAME})
+
 install(DIRECTORY launch rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -39,6 +45,8 @@ if(BUILD_TESTING)
   ament_add_gtest(test_clustering test/test_clustering.cpp)
   target_include_directories(test_clustering PRIVATE include)
   ament_target_dependencies(test_clustering hdbscan_cpp)
+  ament_add_gtest(test_parking_spot test/test_parking_spot.cpp)
+  target_include_directories(test_parking_spot PRIVATE include)
 endif()
 
 ament_package()

@@ -18,6 +18,7 @@
 #include <visualization_msgs/msg/marker_array.hpp>
 
 #include "fira_parking/clustering.hpp"
+#include "fira_parking/params.hpp"
 
 using sensor_msgs::msg::LaserScan;
 using sensor_msgs::msg::PointCloud2;
@@ -65,17 +66,21 @@ public:
     for (std::size_t idx = 0; idx < sides.size(); ++idx) {
       const auto& side = sides[idx];
       declare_distance(
-        side + "_merge_distance", "Clusters closer than this (metres) become one; 0 turns it off", default_merge_distances[idx]);
+        *this, side + "_merge_distance",
+        "Clusters closer than this (metres) become one; 0 turns it off",
+        default_merge_distances[idx]);
       declare_distance(
-        side + "_split_distance", "A cluster with a wider gap (metres) is cut; 0 turns it off", default_split_distances[idx]);
+        *this, side + "_split_distance",
+        "A cluster with a wider gap (metres) is cut; 0 turns it off",
+        default_split_distances[idx]);
     }
 
     declare_distance(
-      "roi_longitudinal_distance",
+      *this, "roi_longitudinal_distance",
       "Max forward/backward distance (|x|, metres) to keep from scan; 0 turns it off",
       default_roi_longitudinal_distance, 20.0);
     declare_distance(
-      "roi_lateral_distance",
+      *this, "roi_lateral_distance",
       "Max left/right distance (|y|, metres) to keep from scan; 0 turns it off",
       default_roi_lateral_distance, 20.0);
 
@@ -83,7 +88,7 @@ public:
     odom_desc.description = "Fixed frame used to track cluster IDs across scans";
     declare_parameter("odom_frame", "odom", odom_desc);
     declare_distance(
-      "track_match_distance",
+      *this, "track_match_distance",
       "Max centroid shift (metres) in odom frame to keep a cluster ID; 0 turns tracking off",
       0.5, 5.0);
     declare_int(
@@ -133,18 +138,6 @@ private:
       0xe6194b, 0x3cb44b, 0xffe119, 0x4363d8, 0xf58231,
       0x911eb4, 0x42d4f4, 0xf032e6, 0xffffff, 0x9a6324};
     return label < 1 ? 0x666666 : palette[(label - 1) % 10];
-  }
-
-  void declare_distance(
-    const std::string & name, const std::string & description,
-    const double default_value = 0.0, const double max_value = 2.0)
-  {
-    rcl_interfaces::msg::ParameterDescriptor descriptor;
-    descriptor.description = description;
-    descriptor.floating_point_range.resize(1);
-    descriptor.floating_point_range[0].from_value = 0.0;
-    descriptor.floating_point_range[0].to_value = max_value;
-    declare_parameter(name, default_value, descriptor);
   }
 
   static std::vector<std::vector<double>> transform_points(

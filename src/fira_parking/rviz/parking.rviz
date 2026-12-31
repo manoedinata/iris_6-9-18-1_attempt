@@ -133,6 +133,18 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /cluster_tracks
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Parking Spots
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /parking_spots
+      Value: true
     - Angle Tolerance: 0.05
       Class: rviz_default_plugins/Odometry
       Covariance:
