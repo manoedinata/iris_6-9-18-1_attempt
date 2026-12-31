@@ -1,0 +1,42 @@
+{
+  "name": "FIRA Parking",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": { "USERNAME": "${localEnv:USER}", "USER_HOME": "${localEnv:HOME}" }
+  },
+  "remoteUser": "${localEnv:USER}",
+  // Home and workspace keep their host paths, like distrobox.
+  // Own .vscode-server volume: with the one in the shared home, the settings below are never written.
+  "mounts": [
+    "source=${localEnv:HOME},target=${localEnv:HOME},type=bind",
+    "source=fira-parking-vscode-server,target=${localEnv:HOME}/.vscode-server,type=volume",
+    // Host gh and session bus, so git uses the token in the host keyring.
+    "source=/usr/bin/gh,target=/usr/bin/gh,type=bind,readonly",
+    "source=${localEnv:XDG_RUNTIME_DIR}/bus,target=/run/host-bus,type=bind"
+  ],
+  "containerEnv": { "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/host-bus" },
+  "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+  "workspaceFolder": "${localWorkspaceFolder}",
+  // Without the host /dev/shm, DDS finds the simulator but no data arrives.
+  // apparmor=unconfined: the default Docker profile blocks D-Bus.
+  "runArgs": ["--network=host", "--ipc=host", "--security-opt", "apparmor=unconfined"],
+  // The base image disables the apt cache that bash completion reads; restore it and index.
+  "postCreateCommand": "sudo rm -rf /etc/apt/apt.conf.d/docker-* && sudo apt-get update",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools-extension-pack",
+        "ms-python.python",
+        "ms-python.vscode-pylance"
+      ],
+      "settings": {
+        // Host networking already exposes ports; forwarding only spams the log.
+        "remote.autoForwardPorts": false,
+        "python.analysis.extraPaths": [
+          "/opt/ros/humble/lib/python3.10/site-packages",
+          "/opt/ros/humble/local/lib/python3.10/dist-packages"
+        ]
+      }
+    }
+  }
+}

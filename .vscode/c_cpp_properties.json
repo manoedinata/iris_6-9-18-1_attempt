@@ -1,0 +1,15 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "ROS 2 Humble",
+      "includePath": [
+        "${workspaceFolder}/src/**/include",
+        "/opt/ros/humble/include/**"
+      ],
+      "compilerPath": "/usr/bin/g++",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "linux-gcc-x64"
+    }
+  ]
+}
