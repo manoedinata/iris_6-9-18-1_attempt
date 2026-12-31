@@ -1,5 +1,6 @@
 // WASD teleop: keys set speed and steering, published to /pc2stm.
 // A terminal reports no key release, so commands are held until changed.
+#include <fcntl.h>
 #include <poll.h>
 #include <termios.h>
 #include <unistd.h>
@@ -37,9 +38,18 @@ std_msgs::msg::String toMsg(const fira_parking::Command & cmd)
 
 int main(int argc, char ** argv)
 {
+  // ros2 launch gives nodes no keyboard input, so talk to the launching terminal directly.
+  if (!isatty(STDIN_FILENO)) {
+    const int tty = open("/dev/tty", O_RDWR);
+    if (tty >= 0) {
+      dup2(tty, STDIN_FILENO);
+      dup2(tty, STDOUT_FILENO);
+      close(tty);
+    }
+  }
   termios old{};
   if (tcgetattr(STDIN_FILENO, &old) != 0) {
-    std::fprintf(stderr, "wasd_teleop needs a terminal: use ros2 run, not ros2 launch.\n");
+    std::fprintf(stderr, "wasd_teleop needs a terminal.\n");
     return 1;
   }
   // Handle signals here, not in rclcpp, so the final stop command can still be sent.

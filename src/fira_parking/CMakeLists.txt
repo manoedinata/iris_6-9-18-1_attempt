@@ -16,6 +16,7 @@ target_include_directories(wasd_teleop PRIVATE include)
 ament_target_dependencies(wasd_teleop rclcpp std_msgs)
 target_link_libraries(wasd_teleop nlohmann_json::nlohmann_json)
 install(TARGETS wasd_teleop DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

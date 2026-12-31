@@ -4,25 +4,17 @@ WASD keyboard teleop for [FIRA-2027-simulator](../FIRA-2027-simulator), ROS 2 Hu
 
 ## Build
 
-    source /opt/ros/humble/setup.bash
-    cd ~/FIRA-2027-simulator
-    MAKEFLAGS=-j1 colcon build --executor sequential
-    cd ~/iris_fira_parking_attempt
-    colcon build
+    cd iris_fira_parking_attempt/
+    colcon build --symlink-install
 
 ## Run
 
-Terminal 1, simulator:
+> Note: The simulator must be running before launching.
+
+### Keyboard teleop
 
     source /opt/ros/humble/setup.bash
-    source /usr/share/gazebo/setup.sh
-    source ~/FIRA-2027-simulator/install/setup.bash
-    ros2 launch fira_arena_worlds e3_parking.launch.py
-
-Terminal 2, teleop (keep this terminal focused):
-
-    source /opt/ros/humble/setup.bash
-    source ~/iris_fira_parking_attempt/install/setup.bash
+    source iris_fira_parking_attempt/install/setup.bash
     ros2 run fira_parking wasd_teleop
 
 | Key | Action |
@@ -32,3 +24,20 @@ Terminal 2, teleop (keep this terminal focused):
 | `c` | centre steering |
 | space | stop |
 | `q` or Ctrl+C | quit |
+
+## RViz2 and teleop together
+
+    ros2 launch fira_parking fira_parking.launch.py
+
+Keys go to the teleop in that terminal. `q` quits the teleop only; Ctrl+C stops everything.
+Pass `use_teleop:=false` to start RViz2 alone.
+
+## RViz2
+
+    colcon build --symlink-install
+    source ~/FIRA-2027-simulator/install/setup.bash   # car meshes for RobotModel
+    source install/setup.bash
+    ros2 launch fira_parking rviz.launch.py
+
+Edit in RViz2 and save with Ctrl+S. With `--symlink-install`, the save goes to
+`src/fira_parking/rviz/parking.rviz`.
