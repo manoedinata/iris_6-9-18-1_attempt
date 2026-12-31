@@ -1,0 +1,3 @@
+[submodule "src/hdbscan_cpp"]
+	path = src/hdbscan_cpp
+	url = https://github.com/manoedinata/hdbscan-cpp

@@ -5,6 +5,7 @@
       "name": "ROS 2 Humble",
       "includePath": [
         "${workspaceFolder}/src/**/include",
+        "${workspaceFolder}/src/hdbscan_cpp/HDBSCAN-CPP",
         "/opt/ros/humble/include/**"
       ],
       "compilerPath": "/usr/bin/g++",

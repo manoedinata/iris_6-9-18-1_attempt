@@ -4,6 +4,8 @@ WASD keyboard teleop for [FIRA-2027-simulator](../FIRA-2027-simulator), ROS 2 Hu
 
 ## Build
 
+`src/hdbscan_cpp` is a git submodule. After cloning, run `git submodule update --init`.
+
     cd iris_fira_parking_attempt/
     colcon build --symlink-install
 
