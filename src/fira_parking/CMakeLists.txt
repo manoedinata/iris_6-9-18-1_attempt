@@ -7,11 +7,16 @@ endif()
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(ament_cmake REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(hdbscan_cpp REQUIRED)
 find_package(nlohmann_json 3 REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 add_executable(wasd_teleop src/wasd_teleop.cpp)
 target_include_directories(wasd_teleop PRIVATE include)
@@ -20,7 +25,9 @@ target_link_libraries(wasd_teleop nlohmann_json::nlohmann_json)
 install(TARGETS wasd_teleop DESTINATION lib/${PROJECT_NAME})
 add_executable(pcl_clustering src/pcl_clustering.cpp)
 target_include_directories(pcl_clustering PRIVATE include)
-ament_target_dependencies(pcl_clustering hdbscan_cpp rclcpp sensor_msgs)
+ament_target_dependencies(
+  pcl_clustering geometry_msgs hdbscan_cpp rclcpp sensor_msgs tf2 tf2_msgs tf2_ros
+  visualization_msgs)
 install(TARGETS pcl_clustering DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY launch rviz DESTINATION share/${PROJECT_NAME})

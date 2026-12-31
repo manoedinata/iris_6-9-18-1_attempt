@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "Hdbscan/hdbscan.hpp"
@@ -156,3 +159,143 @@ inline std::vector<int> cluster_points(
   return split_and_merge_by_side(
     points, hdbscan.normalizedLabels_, left, right, static_cast<size_t>(min_cluster_size));
 }
+
+struct Point2D
+{
+  double x = 0.0;
+  double y = 0.0;
+};
+
+struct TrackedCluster
+{
+  int id = 0;
+  Point2D centroid;
+  int missed_scans = 0;
+};
+
+// Keeps cluster IDs consistent across scans by matching centroids in a fixed frame (e.g. odom).
+// Tracks stay alive for max_missed unseen scans before their ID is released.
+class ClusterTracker
+{
+public:
+  // Remaps positive labels in `labels` to persistent track IDs (>= 1). Noise (-1) stays -1.
+  // If match_distance <= 0.0, tracking is disabled and `labels` is returned unchanged.
+  std::vector<int> update(
+    const std::vector<std::vector<double>> & odom_points,
+    const std::vector<int> & labels,
+    double match_distance,
+    int max_missed)
+  {
+    if (match_distance <= 0.0) {
+      tracks_.clear();
+      return labels;
+    }
+
+    // Group points by label and compute each cluster's centroid in the fixed frame.
+    struct Acc
+    {
+      double x = 0.0;
+      double y = 0.0;
+      size_t count = 0;
+    };
+    std::map<int, Acc> sums;
+    for (size_t i = 0; i < labels.size(); ++i) {
+      if (labels[i] > 0) {
+        auto & acc = sums[labels[i]];
+        acc.x += odom_points[i][0];
+        acc.y += odom_points[i][1];
+        ++acc.count;
+      }
+    }
+
+    std::vector<int> raw_labels;
+    std::vector<Point2D> centroids;
+    raw_labels.reserve(sums.size());
+    centroids.reserve(sums.size());
+    for (const auto & [raw_label, acc] : sums) {
+      raw_labels.push_back(raw_label);
+      centroids.push_back({acc.x / acc.count, acc.y / acc.count});
+    }
+
+    // Build all (distance, track_id, cluster_idx, track_idx) candidates within match_distance.
+    std::vector<std::tuple<double, int, size_t, size_t>> candidates;
+    for (size_t c = 0; c < centroids.size(); ++c) {
+      for (size_t t = 0; t < tracks_.size(); ++t) {
+        const double dist = std::hypot(
+          centroids[c].x - tracks_[t].centroid.x,
+          centroids[c].y - tracks_[t].centroid.y);
+        if (dist <= match_distance) {
+          candidates.emplace_back(dist, tracks_[t].id, c, t);
+        }
+      }
+    }
+    std::sort(candidates.begin(), candidates.end());
+
+    // Greedy 1-to-1 nearest-neighbor matching.
+    std::vector<int> assigned_id(centroids.size(), -1);
+    std::vector<bool> track_matched(tracks_.size(), false);
+    for (const auto & [dist, track_id, c, t] : candidates) {
+      (void)dist;
+      (void)track_id;
+      if (assigned_id[c] > 0 || track_matched[t]) {
+        continue;
+      }
+      assigned_id[c] = tracks_[t].id;
+      tracks_[t].centroid = centroids[c];
+      tracks_[t].missed_scans = 0;
+      track_matched[t] = true;
+    }
+
+    // Mark unmatched tracks missed; keep them reserved until after new IDs are allocated so a
+    // brand-new cluster cannot immediately steal the ID of a cluster that expired this scan.
+    std::set<int> used_ids;
+    for (size_t t = 0; t < tracks_.size(); ++t) {
+      if (!track_matched[t]) {
+        ++tracks_[t].missed_scans;
+      }
+      used_ids.insert(tracks_[t].id);
+    }
+
+    // Assign lowest free positive ID to unmatched clusters.
+    int next_id = 1;
+    std::vector<TrackedCluster> new_tracks;
+    for (size_t c = 0; c < centroids.size(); ++c) {
+      if (assigned_id[c] > 0) {
+        continue;
+      }
+      while (used_ids.count(next_id) > 0) {
+        ++next_id;
+      }
+      assigned_id[c] = next_id;
+      used_ids.insert(next_id);
+      new_tracks.push_back({next_id, centroids[c], 0});
+    }
+
+    // Release expired tracks, then append newly created ones.
+    tracks_.erase(
+      std::remove_if(
+        tracks_.begin(), tracks_.end(),
+        [max_missed](const TrackedCluster & tr) {return tr.missed_scans > max_missed;}),
+      tracks_.end());
+    tracks_.insert(tracks_.end(), new_tracks.begin(), new_tracks.end());
+
+    std::map<int, int> remap;
+    for (size_t c = 0; c < raw_labels.size(); ++c) {
+      remap[raw_labels[c]] = assigned_id[c];
+    }
+
+    std::vector<int> result(labels.size(), -1);
+    for (size_t i = 0; i < labels.size(); ++i) {
+      if (labels[i] > 0) {
+        result[i] = remap[labels[i]];
+      }
+    }
+    return result;
+  }
+
+  void reset() {tracks_.clear();}
+  const std::vector<TrackedCluster> & tracks() const {return tracks_;}
+
+private:
+  std::vector<TrackedCluster> tracks_;
+};

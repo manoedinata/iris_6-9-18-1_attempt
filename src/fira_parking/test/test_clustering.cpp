@@ -57,3 +57,45 @@ TEST(Clustering, EachSideUsesItsOwnDistances)
   const auto result = split_and_merge_by_side(points, labels, {1.0, 0.0}, {0.1, 0.0}, 1);
   EXPECT_EQ(result, (std::vector<int>{1, 1, 2, 3}));
 }
+
+TEST(ClusterTracker, KeepsIdsWhenOrderChangesOrClusterAppears)
+{
+  ClusterTracker tracker;
+  // Scan 1: cluster A at (1, 0) labeled 1, cluster B at (4, 0) labeled 2.
+  EXPECT_EQ(
+    tracker.update({{1.0, 0.0}, {4.0, 0.0}}, {1, 2}, 0.5, 2),
+    (std::vector<int>{1, 2}));
+  // Scan 2: raw labels swap and a new cluster C appears at (2.5, 0) with raw label 1.
+  EXPECT_EQ(
+    tracker.update({{2.5, 0.0}, {4.05, 0.0}, {1.05, 0.0}, {9.0, 0.0}}, {1, 2, 3, -1}, 0.5, 2),
+    (std::vector<int>{3, 2, 1, -1}));
+}
+
+TEST(ClusterTracker, HoldsLostTrackThenReleasesId)
+{
+  ClusterTracker tracker;
+  EXPECT_EQ(
+    tracker.update({{1.0, 0.0}, {5.0, 0.0}}, {1, 2}, 0.5, 1),
+    (std::vector<int>{1, 2}));
+  // Scan 2: cluster 1 disappears (missed_scans = 1 <= 1, still held). New cluster gets ID 3.
+  EXPECT_EQ(
+    tracker.update({{5.0, 0.0}, {8.0, 0.0}}, {1, 2}, 0.5, 1),
+    (std::vector<int>{2, 3}));
+  // Scan 3: cluster 1 still absent (missed_scans = 2 > 1, released after ID allocation).
+  // A new cluster on this same scan gets ID 4 instead of stealing ID 1.
+  EXPECT_EQ(
+    tracker.update({{5.0, 0.0}, {8.0, 0.0}, {10.0, 0.0}}, {1, 2, 3}, 0.5, 1),
+    (std::vector<int>{2, 3, 4}));
+  // Scan 4: ID 1 is now free and gets reused by the next new cluster.
+  EXPECT_EQ(
+    tracker.update({{5.0, 0.0}, {8.0, 0.0}, {10.0, 0.0}, {12.0, 0.0}}, {1, 2, 3, 4}, 0.5, 1),
+    (std::vector<int>{2, 3, 4, 1}));
+}
+
+TEST(ClusterTracker, DisablingClearsTracksAndReturnsRawLabels)
+{
+  ClusterTracker tracker;
+  EXPECT_EQ(tracker.update({{1.0, 0.0}}, {1}, 0.5, 2), (std::vector<int>{1}));
+  EXPECT_EQ(tracker.update({{1.0, 0.0}}, {5}, 0.0, 2), (std::vector<int>{5}));
+  EXPECT_TRUE(tracker.tracks().empty());
+}
