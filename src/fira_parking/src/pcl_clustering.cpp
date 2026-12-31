@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ const double default_roi_longitudinal_distance = 0.0;
 constexpr auto kMergePeriod = std::chrono::milliseconds(100);
 constexpr auto kSourceTimeout = std::chrono::seconds(1);
 constexpr const char * kRealSensePointsTopic = "/realsense/points";
+constexpr std::int64_t kTfTimeJumpBackNs = 1'000'000'000LL;
 
 class PclClustering : public rclcpp::Node
 {
@@ -101,18 +103,10 @@ public:
     // Subscribe to /tf as best_effort: reliable /tf stalls while camera images are streaming.
     tf_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
       "/tf", rclcpp::QoS(100).best_effort(),
-      [this](const tf2_msgs::msg::TFMessage & msg) {
-        for (const auto & tf : msg.transforms) {
-          tf_buffer_.setTransform(tf, "tf_listener", false);
-        }
-      });
+      [this](const tf2_msgs::msg::TFMessage & msg) {on_tf(msg);});
     tf_static_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
       "/tf_static", rclcpp::QoS(100).reliable().transient_local(),
-      [this](const tf2_msgs::msg::TFMessage & msg) {
-        for (const auto & tf : msg.transforms) {
-          tf_buffer_.setTransform(tf, "tf_listener", true);
-        }
-      });
+      [this](const tf2_msgs::msg::TFMessage & msg) {on_tf_static(msg);});
 
     pub_ = create_publisher<PointCloud2>("clusters", 10);
     marker_pub_ = create_publisher<MarkerArray>("cluster_tracks", 10);
@@ -234,6 +228,48 @@ private:
       }
     }
     return filtered;
+  }
+
+  static std::int64_t stamp_to_ns(const builtin_interfaces::msg::Time & stamp)
+  {
+    return static_cast<std::int64_t>(stamp.sec) * 1'000'000'000LL +
+           static_cast<std::int64_t>(stamp.nanosec);
+  }
+
+  void on_tf(const tf2_msgs::msg::TFMessage & msg)
+  {
+    for (const auto & tf : msg.transforms) {
+      const std::int64_t ns = stamp_to_ns(tf.header.stamp);
+      if (ns > 0) {
+        if (has_tf_time_ && ns + kTfTimeJumpBackNs < last_tf_ns_) {
+          RCLCPP_INFO(
+            get_logger(),
+            "Detected TF time jump backwards (simulation restart); "
+            "clearing TF buffer and resetting tracker");
+          tf_buffer_.clear();
+          for (const auto & [child, stf] : static_tfs_) {
+            (void)child;
+            tf_buffer_.setTransform(stf, "tf_listener", true);
+          }
+          tracker_.reset();
+          has_scan_ = false;
+          has_realsense_ = false;
+          last_tf_ns_ = ns;
+        } else if (!has_tf_time_ || ns > last_tf_ns_) {
+          last_tf_ns_ = ns;
+          has_tf_time_ = true;
+        }
+      }
+      tf_buffer_.setTransform(tf, "tf_listener", false);
+    }
+  }
+
+  void on_tf_static(const tf2_msgs::msg::TFMessage & msg)
+  {
+    for (const auto & tf : msg.transforms) {
+      static_tfs_[tf.child_frame_id] = tf;
+      tf_buffer_.setTransform(tf, "tf_listener", true);
+    }
   }
 
   void on_scan(const LaserScan & scan)
@@ -405,6 +441,9 @@ private:
 
   OnSetParametersCallbackHandle::SharedPtr on_set_;
   tf2_ros::Buffer tf_buffer_;
+  std::map<std::string, geometry_msgs::msg::TransformStamped> static_tfs_;
+  std::int64_t last_tf_ns_ = 0;
+  bool has_tf_time_ = false;
   ClusterTracker tracker_;
   std::string last_odom_frame_;
   LaserScan latest_scan_;

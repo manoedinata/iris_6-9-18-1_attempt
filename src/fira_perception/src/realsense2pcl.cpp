@@ -1,5 +1,7 @@
 #include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -29,6 +31,7 @@ constexpr const char * kOutputTopic = "/realsense/points";
 constexpr const char * kTargetFrame = "laser_frame";
 constexpr double kHeightOffset = 0.0;
 constexpr double kHeightTolerance = 0.05;
+constexpr std::int64_t kTfTimeJumpBackNs = 1'000'000'000LL;
 }  // namespace
 
 class RealSense2Pcl : public rclcpp::Node
@@ -54,18 +57,10 @@ public:
     // Subscribe to /tf as best_effort: reliable /tf stalls while camera images are streaming.
     tf_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
       "/tf", rclcpp::QoS(100).best_effort(),
-      [this](const tf2_msgs::msg::TFMessage & msg) {
-        for (const auto & tf : msg.transforms) {
-          tf_buffer_.setTransform(tf, "tf_listener", false);
-        }
-      });
+      [this](const tf2_msgs::msg::TFMessage & msg) {on_tf(msg);});
     tf_static_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
       "/tf_static", rclcpp::QoS(100).reliable().transient_local(),
-      [this](const tf2_msgs::msg::TFMessage & msg) {
-        for (const auto & tf : msg.transforms) {
-          tf_buffer_.setTransform(tf, "tf_listener", true);
-        }
-      });
+      [this](const tf2_msgs::msg::TFMessage & msg) {on_tf_static(msg);});
 
     pub_ = create_publisher<PointCloud2>(kOutputTopic, 10);
     info_sub_ = create_subscription<CameraInfo>(
@@ -105,6 +100,44 @@ private:
     descriptor.integer_range[0].to_value = max;
     descriptor.integer_range[0].step = 1;
     declare_parameter(name, value, descriptor);
+  }
+
+  static std::int64_t stamp_to_ns(const builtin_interfaces::msg::Time & stamp)
+  {
+    return static_cast<std::int64_t>(stamp.sec) * 1'000'000'000LL +
+           static_cast<std::int64_t>(stamp.nanosec);
+  }
+
+  void on_tf(const tf2_msgs::msg::TFMessage & msg)
+  {
+    for (const auto & tf : msg.transforms) {
+      const std::int64_t ns = stamp_to_ns(tf.header.stamp);
+      if (ns > 0) {
+        if (has_tf_time_ && ns + kTfTimeJumpBackNs < last_tf_ns_) {
+          RCLCPP_INFO(
+            get_logger(),
+            "Detected TF time jump backwards (simulation restart); clearing TF buffer");
+          tf_buffer_.clear();
+          for (const auto & [child, stf] : static_tfs_) {
+            (void)child;
+            tf_buffer_.setTransform(stf, "tf_listener", true);
+          }
+          last_tf_ns_ = ns;
+        } else if (!has_tf_time_ || ns > last_tf_ns_) {
+          last_tf_ns_ = ns;
+          has_tf_time_ = true;
+        }
+      }
+      tf_buffer_.setTransform(tf, "tf_listener", false);
+    }
+  }
+
+  void on_tf_static(const tf2_msgs::msg::TFMessage & msg)
+  {
+    for (const auto & tf : msg.transforms) {
+      static_tfs_[tf.child_frame_id] = tf;
+      tf_buffer_.setTransform(tf, "tf_listener", true);
+    }
   }
 
   void on_camera_info(const CameraInfo & info)
@@ -203,6 +236,9 @@ private:
   }
 
   tf2_ros::Buffer tf_buffer_;
+  std::map<std::string, geometry_msgs::msg::TransformStamped> static_tfs_;
+  std::int64_t last_tf_ns_ = 0;
+  bool has_tf_time_ = false;
   fira_perception::CameraIntrinsics intrinsics_;
   bool has_camera_info_ = false;
   rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr tf_sub_;
