@@ -13,5 +13,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         Node(package='rviz2', executable='rviz2', arguments=['-d', config], output='log',
-             parameters=[{'use_sim_time': use_sim_time}]),
+             # Reliable /tf stalls for up to 1 s while images are streaming; best effort does not.
+             parameters=[{'use_sim_time': use_sim_time,
+                          'qos_overrides./tf.subscription.reliability': 'best_effort'}]),
     ])
