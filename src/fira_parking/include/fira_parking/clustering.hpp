@@ -11,6 +11,13 @@
 
 #include "Hdbscan/hdbscan.hpp"
 
+inline bool within_roi(
+  double x, double y, double max_longitudinal, double max_lateral)
+{
+  return (max_longitudinal <= 0.0 || std::abs(x) <= max_longitudinal) &&
+         (max_lateral <= 0.0 || std::abs(y) <= max_lateral);
+}
+
 // Ranges outside [range_min, range_max], including inf and NaN, are dropped.
 // max_longitudinal (|x|) and max_lateral (|y|) further crop points when > 0.
 inline std::vector<std::vector<double>> scan_to_points(
@@ -27,9 +34,7 @@ inline std::vector<std::vector<double>> scan_to_points(
     const double a = angle_min + i * angle_increment;
     const double x = r * std::cos(a);
     const double y = r * std::sin(a);
-    if ((max_longitudinal > 0.0 && std::abs(x) > max_longitudinal) ||
-      (max_lateral > 0.0 && std::abs(y) > max_lateral))
-    {
+    if (!within_roi(x, y, max_longitudinal, max_lateral)) {
       continue;
     }
     points.push_back({x, y});

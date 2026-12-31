@@ -13,6 +13,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_teleop', default_value='true'),
         IncludeLaunchDescription(rviz),
+        Node(package='fira_perception', executable='realsense2pcl'),
         Node(package='fira_parking', executable='pcl_clustering'),
         Node(package='fira_parking', executable='parking_spot_detection'),
         Node(package='rqt_reconfigure', executable='rqt_reconfigure', output='log'),
